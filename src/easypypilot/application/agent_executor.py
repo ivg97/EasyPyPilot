@@ -59,8 +59,9 @@ class AgentExecutor:
         capability: str = "implement",
         task_id: str | None = None,
         session_id: str | None = None,
+        exclude: frozenset[str] | set[str] = frozenset(),
     ) -> ExecutionOutcome:
-        decision = self._router.route(capability)
+        decision = self._router.route(capability, exclude=exclude)
         tried: list[str] = []
         last: AgentResult | None = None
         last_agent = "none"

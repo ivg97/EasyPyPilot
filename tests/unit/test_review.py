@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from easypypilot.application.agent_executor import ExecutionOutcome
 from easypypilot.application.ports import AgentRequest, AgentResult
 from easypypilot.application.review import (
     AgentReviewer,
+    ExecutorReviewer,
     ReviewRequest,
     parse_review_output,
 )
@@ -68,3 +70,53 @@ def test_agent_reviewer_renders_prompt_and_parses(tmp_path: Path) -> None:
     assert result.approved
     assert "EPP-1" in captured[0].prompt
     assert "diff text" in captured[0].prompt
+
+
+def test_executor_reviewer_routes_with_exclusions(tmp_path: Path) -> None:
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "review.md").write_text("Ревью $task_key", encoding="utf-8")
+
+    class StubExecutor:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def execute(
+            self,
+            request: AgentRequest,
+            *,
+            capability: str = "implement",
+            task_id: str | None = None,
+            session_id: str | None = None,
+            exclude: frozenset[str] | set[str] = frozenset(),
+        ) -> ExecutionOutcome:
+            self.calls.append(
+                {"capability": capability, "exclude": set(exclude), "prompt": request.prompt}
+            )
+            return ExecutionOutcome(
+                AgentResult(ok=True, exit_code=0, summary="VERDICT: APPROVED"),
+                agent="opencode",
+                model="free",
+                tried=["opencode"],
+            )
+
+    executor = StubExecutor()
+    reviewer = ExecutorReviewer(executor, prompts_dir=prompts)  # type: ignore[arg-type]
+    result = reviewer.review(
+        ReviewRequest(
+            task_key="EPP-2",
+            title="t",
+            requirements="r",
+            acceptance=[],
+            diff="d",
+            test_report="ok",
+            workspace=tmp_path,
+            exclude_agents=frozenset({"codex"}),
+        )
+    )
+
+    assert result.approved
+    assert "opencode" in result.summary
+    assert executor.calls[0]["capability"] == "review"
+    assert executor.calls[0]["exclude"] == {"codex"}
+    assert "EPP-2" in executor.calls[0]["prompt"]

@@ -14,7 +14,7 @@ from easypypilot.application.orchestrator import Orchestrator
 from easypypilot.application.outbox import OutboxChannel, OutboxDispatcher
 from easypypilot.application.pipeline import Pipeline, PipelineDeps
 from easypypilot.application.ports import CodingAgent
-from easypypilot.application.review import AgentReviewer
+from easypypilot.application.review import ExecutorReviewer
 from easypypilot.config.bootstrap import Bootstrap
 from easypypilot.config.service import SettingsService
 from easypypilot.infrastructure.agents.codex import CodexAgent
@@ -118,6 +118,13 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
     }
     usage = UsageRepository(factory)
     router = ModelRouter(settings, ModelRegistry(AgentRepository(factory)))
+    executor = AgentExecutor(
+        router,
+        agents,
+        usage,
+        step_runs=StepRunRepository(factory),
+        agent_runs=AgentRunRepository(factory),
+    )
     sandbox = (
         DockerRunner(
             DockerConfig(
@@ -142,18 +149,12 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
             artifacts=ArtifactStore(bootstrap.home / "artifacts"),
             prompts_dir=prompts_dir,
             questions=questions,
-            reviewer=AgentReviewer(
-                codex,
+            reviewer=ExecutorReviewer(
+                executor,
                 prompts_dir=prompts_dir,
                 model=settings.get("agent.reviewer.model"),
             ),
-            executor=AgentExecutor(
-                router,
-                agents,
-                usage,
-                step_runs=StepRunRepository(factory),
-                agent_runs=AgentRunRepository(factory),
-            ),
+            executor=executor,
             budget=BudgetService(settings, usage),
             memory=MemoryStore(bootstrap.home / "memory"),
             sandbox=sandbox,

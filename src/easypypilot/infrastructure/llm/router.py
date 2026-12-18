@@ -50,7 +50,12 @@ class ModelRouter:
                 chain = [name for name in chain if name in enabled]
 
         if not chain:
-            chain = ["codex"]
+            return RouteDecision(
+                capability=capability,
+                chain=(),
+                models={},
+                reason="no_agent_available",
+            )
 
         models: dict[str, str | None] = {}
         if self._registry is not None:

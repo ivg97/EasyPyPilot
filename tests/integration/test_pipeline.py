@@ -11,7 +11,13 @@ from easypypilot.application.budget import BudgetService
 from easypypilot.application.outbox import OutboxChannel, OutboxDispatcher
 from easypypilot.application.pipeline import Pipeline, PipelineDeps
 from easypypilot.application.ports import AgentRequest, AgentResult, CodingAgent, IncomingTask
-from easypypilot.application.review import ReviewFinding, ReviewRequest, ReviewResult
+from easypypilot.application.review import (
+    ExecutorReviewer,
+    Reviewer,
+    ReviewFinding,
+    ReviewRequest,
+    ReviewResult,
+)
 from easypypilot.config.service import SettingsService
 from easypypilot.domain.agent import AgentInfo
 from easypypilot.domain.states import TaskState
@@ -116,7 +122,7 @@ def make_pipeline(
     *,
     agent: CodingAgent | None = None,
     check: str = "true",
-    reviewer: FakeReviewer | None = None,
+    reviewer: Reviewer | None = None,
     projects: list[Project] | None = None,
     executor: AgentExecutor | None = None,
     budget: BudgetService | None = None,
@@ -526,3 +532,54 @@ def test_sandbox_runner_is_used_for_checks(
     assert result.ok, result.message
     assert sandbox.calls
     assert sandbox.calls[0][0] == "true"
+
+
+class ReviewAgent:
+    name = "review-agent"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def run(self, request: AgentRequest) -> AgentResult:
+        self.calls += 1
+        return AgentResult(
+            ok=True,
+            exit_code=0,
+            summary="VERDICT: APPROVED\nFINDINGS:\n- Замечаний нет",
+        )
+
+
+def test_review_uses_router_and_excludes_implementer(
+    database, repo: Path, tmp_path: Path
+) -> None:
+    settings = SettingsService(SettingsRepository(database.session_factory))
+    settings.set(
+        "routing.policy",
+        {"implement": ["codex"], "fix": ["codex"], "review": ["codex", "opencode"]},
+    )
+    agent_repo = AgentRepository(database.session_factory)
+    agent_repo.upsert(AgentInfo(name="codex", kind="codex", executable="codex"))
+    agent_repo.upsert(AgentInfo(name="opencode", kind="opencode", executable="opencode"))
+    router = ModelRouter(settings, ModelRegistry(agent_repo))
+    implementer = FakeAgent()
+    review_agent = ReviewAgent()
+    executor = AgentExecutor(router, {"codex": implementer, "opencode": review_agent})
+    reviewer = ExecutorReviewer(executor, prompts_dir=ROOT / "prompts")
+    check = f'{sys.executable} -c "import new_module"'
+
+    pipeline, _ = make_pipeline(
+        database,
+        repo,
+        tmp_path,
+        check=check,
+        executor=executor,
+        reviewer=reviewer,
+    )
+
+    result = pipeline.handle(incoming())
+
+    assert result.ok, result.message
+    assert len(implementer.calls) == 1  # только реализация
+    assert review_agent.calls == 1  # ревью ушло в OpenCode
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "Ревью: одобрено" in report

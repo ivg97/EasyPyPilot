@@ -8,6 +8,7 @@ from pathlib import Path
 from string import Template
 from typing import Protocol
 
+from easypypilot.application.agent_executor import AgentExecutor
 from easypypilot.application.ports import AgentRequest, CodingAgent
 
 _VERDICT_RE = re.compile(r"^\s*VERDICT:\s*(?P<value>APPROVED|CHANGES_REQUIRED)", re.IGNORECASE)
@@ -38,6 +39,7 @@ class ReviewRequest:
     diff: str
     test_report: str
     workspace: Path
+    exclude_agents: frozenset[str] = field(default_factory=frozenset)
 
 
 class Reviewer(Protocol):
@@ -80,6 +82,24 @@ def parse_review_output(text: str) -> ReviewResult:
     return ReviewResult(approved=approved, findings=findings, summary=text)
 
 
+def render_review_prompt(request: ReviewRequest, prompts_dir: Path) -> str:
+    template_path = prompts_dir / "review.md"
+    template = (
+        Template(template_path.read_text(encoding="utf-8"))
+        if template_path.exists()
+        else Template("$requirements\n\n$diff")
+    )
+    return template.safe_substitute(
+        task_key=request.task_key,
+        title=request.title,
+        requirements=request.requirements,
+        acceptance="\n".join(f"- [ ] {item}" for item in request.acceptance) or "—",
+        diff=request.diff or "—",
+        test_report=request.test_report or "—",
+        workspace=str(request.workspace),
+    )
+
+
 class AgentReviewer:
     """Runs a review prompt through a coding agent and parses the verdict."""
 
@@ -99,21 +119,7 @@ class AgentReviewer:
         self._timeout_seconds = timeout_seconds
 
     def review(self, request: ReviewRequest) -> ReviewResult:
-        template_path = self._prompts_dir / "review.md"
-        template = (
-            Template(template_path.read_text(encoding="utf-8"))
-            if template_path.exists()
-            else Template("$requirements\n\n$diff")
-        )
-        prompt = template.safe_substitute(
-            task_key=request.task_key,
-            title=request.title,
-            requirements=request.requirements,
-            acceptance="\n".join(f"- [ ] {item}" for item in request.acceptance) or "—",
-            diff=request.diff or "—",
-            test_report=request.test_report or "—",
-            workspace=str(request.workspace),
-        )
+        prompt = render_review_prompt(request, self._prompts_dir)
         result = self._agent.run(
             AgentRequest(
                 prompt=prompt,
@@ -123,3 +129,42 @@ class AgentReviewer:
             )
         )
         return parse_review_output(result.summary)
+
+
+class ExecutorReviewer:
+    """Review through the agent router, excluding the implementing agents."""
+
+    name = "executor-reviewer"
+
+    def __init__(
+        self,
+        executor: AgentExecutor,
+        *,
+        prompts_dir: Path,
+        model: str | None = None,
+        timeout_seconds: int = 1800,
+    ) -> None:
+        self._executor = executor
+        self._prompts_dir = prompts_dir
+        self._model = model
+        self._timeout_seconds = timeout_seconds
+
+    def review(self, request: ReviewRequest) -> ReviewResult:
+        prompt = render_review_prompt(request, self._prompts_dir)
+        outcome = self._executor.execute(
+            AgentRequest(
+                prompt=prompt,
+                workspace=request.workspace,
+                model=self._model,
+                timeout_seconds=self._timeout_seconds,
+            ),
+            capability="review",
+            exclude=request.exclude_agents,
+        )
+        parsed = parse_review_output(outcome.result.summary)
+        header = f"Исполнитель ревью: {outcome.agent} ({outcome.model or 'default'})"
+        return ReviewResult(
+            approved=parsed.approved,
+            findings=parsed.findings,
+            summary=f"{header}\n\n{parsed.summary}",
+        )

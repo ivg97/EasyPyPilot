@@ -151,6 +151,19 @@ def test_executor_records_step_and_agent_runs(database) -> None:
     assert stats[0].tokens_in == 7
 
 
+def test_executor_with_no_agent_after_exclude(database) -> None:
+    router = _router(database, {"implement": ["codex"]})
+    executor = AgentExecutor(router, {"codex": StubAgent(AgentResult(ok=True, exit_code=0))})
+
+    outcome = executor.execute(
+        AgentRequest(prompt="x", workspace=Path("/tmp")), exclude={"codex"}
+    )
+
+    assert not outcome.result.ok
+    assert outcome.tried == []
+    assert "Нет доступных агентов" in outcome.result.summary
+
+
 def test_budget_global(database) -> None:
     settings = make_settings(database)
     usage = UsageRepository(database.session_factory)

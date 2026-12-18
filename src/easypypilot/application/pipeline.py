@@ -321,7 +321,7 @@ class Pipeline:
             while True:
                 self._transition(task, TaskState.REVIEWING)
                 self._deps.tasks.save(task)
-                review = self._review(task, parsed, units, verify)
+                review = self._review(task, parsed, units, verify, agents_used)
                 self._deps.artifacts.write(task.key, "review.md", review.summary)
                 observe_review_findings([finding.severity for finding in review.findings])
                 if review.approved:
@@ -506,6 +506,7 @@ class Pipeline:
         parsed: ParsedTask,
         units: list[RepoWorkspace],
         verify: VerifyResult,
+        agents_used: set[str],
     ) -> ReviewResult:
         assert self._deps.reviewer is not None
         chunks: list[str] = []
@@ -524,6 +525,7 @@ class Pipeline:
                 diff="\n\n".join(chunks)[:30000],
                 test_report=verify.report,
                 workspace=units[0].workspace.path,
+                exclude_agents=frozenset(agents_used),
             )
         )
 
