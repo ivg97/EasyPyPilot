@@ -1,0 +1,16 @@
+[Unit]
+Description=EasyPyPilot local dashboard and metrics
+After=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@PROJECT_DIR@
+EnvironmentFile=-@CONFIG_DIR@/env
+ExecStart=@UV@ run --project @PROJECT_DIR@ easypypilot serve
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

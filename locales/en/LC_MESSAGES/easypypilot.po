@@ -1,0 +1,167 @@
+# English catalog (optional language).
+msgid ""
+msgstr ""
+"Project-Id-Version: EasyPyPilot 0.1.0\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "cli.doctor.title"
+msgstr "EasyPyPilot environment check"
+
+msgid "cli.doctor.check_ok"
+msgstr "OK"
+
+msgid "cli.doctor.check_fail"
+msgstr "FAIL"
+
+msgid "cli.doctor.checks_passed"
+msgid_plural "cli.doctor.checks_passed.plural"
+msgstr[0] "{n} check passed"
+msgstr[1] "{n} checks passed"
+
+msgid "cli.doctor.checks_failed"
+msgstr "Failed checks: {n}"
+
+msgid "check.database"
+msgstr "Database"
+
+msgid "check.disk"
+msgstr "Free disk space"
+
+msgid "check.runtime"
+msgstr "Runtime directory"
+
+msgid "check.binary"
+msgstr "Binary {name}"
+
+msgid "cli.config.saved"
+msgstr "Setting {key} saved: {value} (was: {old})"
+
+msgid "cli.config.removed"
+msgstr "Setting {key} removed"
+
+msgid "cli.config.not_found"
+msgstr "Setting {key} not found"
+
+msgid "cli.config.empty"
+msgstr "No stored settings"
+
+msgid "cli.config.history_empty"
+msgstr "History for {key} is empty"
+
+msgid "cli.db.initialized"
+msgstr "Database is ready: {path}"
+
+msgid "cli.db.path"
+msgstr "Database: {path}"
+
+msgid "cli.db.exists"
+msgstr "Exists: {exists}"
+
+msgid "cli.db.tables"
+msgstr "Tables: {count}"
+
+msgid "cli.db.settings"
+msgstr "Stored settings: {count}"
+
+msgid "cli.project.saved"
+msgstr "Project {name} saved"
+
+msgid "cli.project.empty"
+msgstr "No projects configured"
+
+msgid "cli.project.line"
+msgstr "{name}: {path} ({forge}, {strategy})"
+
+msgid "cli.memory.empty"
+msgstr "Project memory is empty"
+
+msgid "cli.memory.pending_empty"
+msgstr "No proposals to approve"
+
+msgid "cli.memory.proposal_line"
+msgstr "{kind} [{id}] {source}: {preview}"
+
+msgid "cli.memory.approved"
+msgstr "Proposal {id} applied to {path}"
+
+msgid "cli.memory.rejected"
+msgstr "Proposal {id} rejected"
+
+msgid "cli.memory.not_found"
+msgstr "Proposal {id} not found"
+
+msgid "cli.stats.empty"
+msgstr "No statistics yet"
+
+msgid "cli.stats.header"
+msgstr "Task type | Agent | Model | Runs | Success | Tokens in/out | $"
+
+msgid "dashboard.title"
+msgstr "EasyPyPilot · dashboard"
+
+msgid "dashboard.language"
+msgstr "Language"
+
+msgid "dashboard.tasks"
+msgstr "Tasks by state"
+
+msgid "dashboard.state"
+msgstr "State"
+
+msgid "dashboard.count"
+msgstr "Count"
+
+msgid "dashboard.budget"
+msgstr "Monthly budget"
+
+msgid "dashboard.budget_line"
+msgstr "Spent {spent} $ of {limit} $"
+
+msgid "dashboard.budget_line_no_limit"
+msgstr "Spent {spent} $ (no total limit)"
+
+msgid "dashboard.memory_pending"
+msgstr "Memory proposals awaiting approval: {count}"
+
+msgid "dashboard.stats"
+msgstr "Model × task type statistics"
+
+msgid "dashboard.task_type"
+msgstr "Task type"
+
+msgid "dashboard.agent"
+msgstr "Agent"
+
+msgid "dashboard.model"
+msgstr "Model"
+
+msgid "dashboard.runs"
+msgstr "Runs"
+
+msgid "dashboard.success"
+msgstr "Success"
+
+msgid "dashboard.cost"
+msgstr "Cost, $"
+
+msgid "dashboard.recent"
+msgstr "Recent tasks"
+
+msgid "dashboard.key"
+msgstr "Key"
+
+msgid "dashboard.status"
+msgstr "Status"
+
+msgid "dashboard.task"
+msgstr "Task"
+
+msgid "dashboard.updated"
+msgstr "Updated"
+
+msgid "dashboard.no_data"
+msgstr "No data"

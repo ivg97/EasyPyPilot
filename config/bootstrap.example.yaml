@@ -1,0 +1,10 @@
+# Бутстрап-конфигурация EasyPyPilot.
+# Копируется в ~/.config/easypypilot/bootstrap.yaml.
+# Все операционные настройки живут в БД, а не здесь.
+
+home: /home/ivg/easypypilot
+# db_path: /home/ivg/easypypilot/data/easypypilot.db  # по умолчанию home/data/easypypilot.db
+log_level: info
+http_host: 127.0.0.1
+http_port: 9101
+lang: ru

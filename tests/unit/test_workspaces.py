@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from easypypilot.infrastructure.git.workspaces import WorkspaceManager
+
+
+def git(cwd: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
+    return result.stdout
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    path = tmp_path / "project"
+    path.mkdir()
+    git(path, "init", "-b", "main")
+    git(path, "config", "user.email", "test@example.com")
+    git(path, "config", "user.name", "Test")
+    (path / "app.py").write_text("print('hello')\n", encoding="utf-8")
+    git(path, "add", "-A")
+    git(path, "commit", "-m", "init")
+    git(path, "branch", "develop")
+    return path
+
+
+def test_prepare_creates_worktree_and_branch(repo: Path, tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path / "workspaces")
+
+    workspace = manager.prepare(
+        project_name="demo",
+        project_path=repo,
+        task_key="EPP-1",
+        branch="feature/EPP-1-demo",
+        base_branch="develop",
+    )
+
+    assert workspace.path.exists()
+    assert (workspace.path / "app.py").exists()
+    current = git(workspace.path, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    assert current == "feature/EPP-1-demo"
+
+
+def test_prepare_is_idempotent(repo: Path, tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path / "workspaces")
+    kwargs = dict(
+        project_name="demo",
+        project_path=repo,
+        task_key="EPP-1",
+        branch="feature/EPP-1-demo",
+        base_branch="develop",
+    )
+    first = manager.prepare(**kwargs)
+    second = manager.prepare(**kwargs)
+    assert first.path == second.path
+
+
+def test_commit_and_remove(repo: Path, tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path / "workspaces")
+    workspace = manager.prepare(
+        project_name="demo",
+        project_path=repo,
+        task_key="EPP-2",
+        branch="feature/EPP-2-demo",
+        base_branch="develop",
+    )
+    (workspace.path / "new.py").write_text("x = 1\n", encoding="utf-8")
+
+    assert manager.commit_all(workspace, "EPP-2: add new.py") is True
+    assert manager.commit_all(workspace, "EPP-2: nothing") is False
+    log = git(workspace.path, "log", "--oneline", "-1")
+    assert "EPP-2" in log
+    sha = manager.head_sha(workspace)
+    assert len(sha) == 40
+
+    manager.remove(workspace)
+    assert not workspace.path.exists()
+    branches = git(repo, "branch", "--list", "feature/EPP-2-demo")
+    assert "feature/EPP-2-demo" in branches

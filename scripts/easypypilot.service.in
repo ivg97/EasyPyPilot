@@ -1,0 +1,18 @@
+[Unit]
+Description=EasyPyPilot autonomous AI developer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@PROJECT_DIR@
+EnvironmentFile=-@CONFIG_DIR@/env
+ExecStart=@UV@ run --project @PROJECT_DIR@ easypypilot worker
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

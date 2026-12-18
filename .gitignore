@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# EasyPyPilot runtime symlink (data lives in ~/easypypilot)
+/runtime
+
+# IDE
+.idea/

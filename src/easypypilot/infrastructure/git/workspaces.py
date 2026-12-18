@@ -1,0 +1,98 @@
+"""Git worktree based isolation for tasks."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class GitError(RuntimeError):
+    """A git command failed."""
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """An isolated checkout of one project for one task."""
+
+    path: Path
+    branch: str
+    project: str
+    origin: Path
+
+
+class WorkspaceManager:
+    """Creates and cleans git worktrees under a runtime directory."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+
+    @property
+    def root(self) -> Path:
+        return self._root
+
+    def prepare(
+        self,
+        *,
+        project_name: str,
+        project_path: Path,
+        task_key: str,
+        branch: str,
+        base_branch: str,
+    ) -> Workspace:
+        target = self._root / task_key / project_name
+        if target.exists():
+            return Workspace(target, branch, project_name, project_path)
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if self._branch_exists(project_path, branch):
+            self._git(project_path, "worktree", "add", str(target), branch)
+        else:
+            self._git(
+                project_path, "worktree", "add", "-b", branch, str(target), base_branch
+            )
+        return Workspace(target, branch, project_name, project_path)
+
+    def remove(self, workspace: Workspace) -> None:
+        self._git(
+            workspace.origin, "worktree", "remove", "--force", str(workspace.path)
+        )
+
+    def commit_all(self, workspace: Workspace, message: str) -> bool:
+        """Stage and commit everything; returns False when there is nothing to commit."""
+        self._git(workspace.path, "add", "-A")
+        status = self._git(workspace.path, "status", "--porcelain")
+        if not status.strip():
+            return False
+        self._git(workspace.path, "commit", "-m", message)
+        return True
+
+    def push(self, workspace: Workspace, remote: str = "origin") -> None:
+        self._git(workspace.path, "push", "-u", remote, workspace.branch)
+
+    def head_sha(self, workspace: Workspace) -> str:
+        return self._git(workspace.path, "rev-parse", "HEAD").strip()
+
+    def diff_stat(self, workspace: Workspace, base: str) -> str:
+        return self._git(workspace.path, "diff", "--stat", f"{base}...HEAD")
+
+    def diff(self, workspace: Workspace, base: str) -> str:
+        return self._git(workspace.path, "diff", f"{base}...HEAD")
+
+    def _branch_exists(self, repo: Path, branch: str) -> bool:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", branch],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode == 0
+
+    @staticmethod
+    def _git(cwd: Path, *args: str) -> str:
+        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise GitError(
+                f"git {' '.join(args)} (в {cwd}): {result.stderr.strip() or result.stdout.strip()}"
+            )
+        return result.stdout

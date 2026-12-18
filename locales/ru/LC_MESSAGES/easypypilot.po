@@ -1,0 +1,168 @@
+# Русский каталог (язык по умолчанию).
+msgid ""
+msgstr ""
+"Project-Id-Version: EasyPyPilot 0.1.0\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "cli.doctor.title"
+msgstr "Проверка окружения EasyPyPilot"
+
+msgid "cli.doctor.check_ok"
+msgstr "OK"
+
+msgid "cli.doctor.check_fail"
+msgstr "ОШИБКА"
+
+msgid "cli.doctor.checks_passed"
+msgid_plural "cli.doctor.checks_passed.plural"
+msgstr[0] "{n} проверка пройдена"
+msgstr[1] "{n} проверки пройдены"
+msgstr[2] "{n} проверок пройдено"
+
+msgid "cli.doctor.checks_failed"
+msgstr "Провалено проверок: {n}"
+
+msgid "check.database"
+msgstr "База данных"
+
+msgid "check.disk"
+msgstr "Свободное место"
+
+msgid "check.runtime"
+msgstr "Runtime-каталог"
+
+msgid "check.binary"
+msgstr "Бинарник {name}"
+
+msgid "cli.config.saved"
+msgstr "Настройка {key} сохранена: {value} (было: {old})"
+
+msgid "cli.config.removed"
+msgstr "Настройка {key} удалена"
+
+msgid "cli.config.not_found"
+msgstr "Настройка {key} не найдена"
+
+msgid "cli.config.empty"
+msgstr "Нет сохранённых настроек"
+
+msgid "cli.config.history_empty"
+msgstr "История для {key} пуста"
+
+msgid "cli.db.initialized"
+msgstr "База данных готова: {path}"
+
+msgid "cli.db.path"
+msgstr "База данных: {path}"
+
+msgid "cli.db.exists"
+msgstr "Существует: {exists}"
+
+msgid "cli.db.tables"
+msgstr "Таблиц: {count}"
+
+msgid "cli.db.settings"
+msgstr "Сохранённых настроек: {count}"
+
+msgid "cli.project.saved"
+msgstr "Проект {name} сохранён"
+
+msgid "cli.project.empty"
+msgstr "Проекты не настроены"
+
+msgid "cli.project.line"
+msgstr "{name}: {path} ({forge}, {strategy})"
+
+msgid "cli.memory.empty"
+msgstr "Память проекта пуста"
+
+msgid "cli.memory.pending_empty"
+msgstr "Нет предложений на подтверждение"
+
+msgid "cli.memory.proposal_line"
+msgstr "{kind} [{id}] {source}: {preview}"
+
+msgid "cli.memory.approved"
+msgstr "Предложение {id} применено в {path}"
+
+msgid "cli.memory.rejected"
+msgstr "Предложение {id} отклонено"
+
+msgid "cli.memory.not_found"
+msgstr "Предложение {id} не найдено"
+
+msgid "cli.stats.empty"
+msgstr "Нет данных для статистики"
+
+msgid "cli.stats.header"
+msgstr "Тип задачи | Агент | Модель | Запусков | Успешно | Токены вх/исх | $"
+
+msgid "dashboard.title"
+msgstr "EasyPyPilot · панель управления"
+
+msgid "dashboard.language"
+msgstr "Язык"
+
+msgid "dashboard.tasks"
+msgstr "Задачи по состояниям"
+
+msgid "dashboard.state"
+msgstr "Состояние"
+
+msgid "dashboard.count"
+msgstr "Количество"
+
+msgid "dashboard.budget"
+msgstr "Бюджет за месяц"
+
+msgid "dashboard.budget_line"
+msgstr "Потрачено {spent} $ из {limit} $"
+
+msgid "dashboard.budget_line_no_limit"
+msgstr "Потрачено {spent} $ (общий лимит не задан)"
+
+msgid "dashboard.memory_pending"
+msgstr "Предложений памяти на подтверждение: {count}"
+
+msgid "dashboard.stats"
+msgstr "Статистика модель × тип задачи"
+
+msgid "dashboard.task_type"
+msgstr "Тип задачи"
+
+msgid "dashboard.agent"
+msgstr "Агент"
+
+msgid "dashboard.model"
+msgstr "Модель"
+
+msgid "dashboard.runs"
+msgstr "Запусков"
+
+msgid "dashboard.success"
+msgstr "Успешно"
+
+msgid "dashboard.cost"
+msgstr "Стоимость, $"
+
+msgid "dashboard.recent"
+msgstr "Последние задачи"
+
+msgid "dashboard.key"
+msgstr "Ключ"
+
+msgid "dashboard.status"
+msgstr "Статус"
+
+msgid "dashboard.task"
+msgstr "Задача"
+
+msgid "dashboard.updated"
+msgstr "Обновлено"
+
+msgid "dashboard.no_data"
+msgstr "Нет данных"
