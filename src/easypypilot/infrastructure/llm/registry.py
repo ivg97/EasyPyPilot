@@ -26,14 +26,24 @@ def run_command(command: list[str]) -> str:
 
 
 def discover_opencode_models(
-    executable: str = "opencode", runner: CommandRunner = run_command
+    executable: str = "opencode", runner: CommandRunner | None = None
 ) -> list[str]:
     """Parse ``opencode models`` output into provider/model ids."""
-    output = runner([executable, "models"])
+    run = runner or run_command
+    output = run([executable, "models"])
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     tokens = [line.split()[0] for line in lines if not line.startswith("#")]
     with_slash = [token for token in tokens if "/" in token]
     return sorted(set(with_slash or tokens))
+
+
+def discover_agent_models(
+    agent: AgentInfo, *, runner: CommandRunner | None = None
+) -> list[str]:
+    """Discover models for agents that support it (OpenCode for now)."""
+    if agent.kind == "opencode":
+        return discover_opencode_models(agent.executable, runner=runner)
+    return []
 
 
 class ModelRegistry:
@@ -48,8 +58,20 @@ class ModelRegistry:
     def available(self) -> list[AgentInfo]:
         return [agent for agent in self._agents.list() if agent.enabled]
 
+    def all(self) -> list[AgentInfo]:
+        return self._agents.list()
+
     def register(self, agent: AgentInfo) -> None:
         self._agents.upsert(agent)
+
+    def discover(self, name: str, *, runner: CommandRunner | None = None) -> AgentInfo:
+        """Refresh the model list of a registered agent."""
+        agent = self.get(name)
+        if agent is None:
+            raise ModelDiscoveryError(f"Агент не зарегистрирован: {name}")
+        updated = replace(agent, models=discover_agent_models(agent, runner=runner))
+        self.register(updated)
+        return updated
 
     def register_discovered(
         self,

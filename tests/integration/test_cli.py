@@ -103,3 +103,41 @@ def test_memory_cli(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
 def test_stats_cli_without_data(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--home", str(home), "stats"]) == 0
     assert "Нет данных" in capsys.readouterr().out
+
+
+def test_agents_cli(
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert main(["--home", str(home), "db", "init"]) == 0
+    assert main(["--home", str(home), "agents", "list"]) == 0
+    assert "Агенты не настроены" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        "easypypilot.infrastructure.llm.registry.run_command",
+        lambda command: "opencode/one\nopencode/two\n",
+    )
+    assert (
+        main(
+            [
+                "--home",
+                str(home),
+                "agents",
+                "discover",
+                "--agent",
+                "opencode",
+                "--executable",
+                "opencode",
+            ]
+        )
+        == 0
+    )
+    assert "2" in capsys.readouterr().out
+
+    assert main(["--home", str(home), "agents", "list"]) == 0
+    listing = capsys.readouterr().out
+    assert "opencode" in listing
+    assert "models=2" in listing
+
+    assert main(["--home", str(home), "agents", "disable", "opencode"]) == 0
+    assert main(["--home", str(home), "agents", "list"]) == 0
+    assert "enabled=нет" in capsys.readouterr().out

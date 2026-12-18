@@ -99,6 +99,18 @@ def build_parser() -> argparse.ArgumentParser:
     memory_reject.add_argument("project")
     memory_reject.add_argument("proposal_id")
 
+    agents = sub.add_parser("agents", help="реестр агентов и моделей")
+    agents_sub = agents.add_subparsers(dest="agents_command", required=True)
+    agents_sub.add_parser("list")
+    agents_discover = agents_sub.add_parser("discover")
+    agents_discover.add_argument("--agent", default="opencode")
+    agents_discover.add_argument("--executable", default=None)
+    agents_discover.add_argument("--default-model", default=None)
+    agents_enable = agents_sub.add_parser("enable")
+    agents_enable.add_argument("name")
+    agents_disable = agents_sub.add_parser("disable")
+    agents_disable.add_argument("name")
+
     stats = sub.add_parser("stats", help="статистика модель × тип задачи")
     stats.add_argument("--json", action="store_true")
 
@@ -365,6 +377,86 @@ def _stats_command(
     return 0
 
 
+def _agents_command(
+    args: argparse.Namespace, database: Database, translator: Translator
+) -> int:
+    import shutil
+    from dataclasses import replace
+
+    from easypypilot.domain.agent import AgentInfo
+    from easypypilot.infrastructure.llm.registry import ModelDiscoveryError, ModelRegistry
+    from easypypilot.infrastructure.storage.repositories.agents import AgentRepository
+
+    registry = ModelRegistry(AgentRepository(database.session_factory))
+    match args.agents_command:
+        case "list":
+            agents = registry.all()
+            if not agents:
+                print(translator.t("cli.agents.empty"))
+                return 0
+            for agent in agents:
+                print(
+                    translator.t(
+                        "cli.agents.line",
+                        name=agent.name,
+                        kind=agent.kind,
+                        cost=agent.cost_mode,
+                        enabled=translator.t(
+                            "common.yes" if agent.enabled else "common.no"
+                        ),
+                        models=len(agent.models),
+                        default=agent.default_model or "-",
+                    )
+                )
+        case "discover":
+            existing = registry.get(args.agent)
+            executable = (
+                args.executable
+                or (existing.executable if existing else None)
+                or shutil.which(args.agent)
+                or args.agent
+            )
+            if existing is None:
+                registry.register(
+                    AgentInfo(
+                        name=args.agent,
+                        kind=args.agent,
+                        executable=executable,
+                        cost_mode="free",
+                    )
+                )
+            elif args.executable:
+                registry.register(replace(existing, executable=executable))
+            try:
+                updated = registry.discover(args.agent)
+            except ModelDiscoveryError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            if args.default_model:
+                updated = replace(updated, default_model=args.default_model)
+                registry.register(updated)
+            print(
+                translator.t(
+                    "cli.agents.discovered", name=updated.name, count=len(updated.models)
+                )
+            )
+        case "enable" | "disable":
+            target = registry.get(args.name)
+            if target is None:
+                print(translator.t("cli.agents.not_found", name=args.name))
+                return 1
+            enabled = args.agents_command == "enable"
+            registry.register(replace(target, enabled=enabled))
+            print(
+                translator.t(
+                    "cli.agents.updated",
+                    name=target.name,
+                    enabled=translator.t("common.yes" if enabled else "common.no"),
+                )
+            )
+    return 0
+
+
 def _serve_command(args: argparse.Namespace, bootstrap: Bootstrap) -> int:
     import uvicorn
 
@@ -411,6 +503,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "project":
             return _project_command(args, database, translator)
+        if args.command == "agents":
+            return _agents_command(args, database, translator)
         service = _settings_service(database)
         return _config_command(args, service, translator)
     except (SettingsError, ValueError) as exc:

@@ -95,6 +95,27 @@ msgstr "Предложение {id} отклонено"
 msgid "cli.memory.not_found"
 msgstr "Предложение {id} не найдено"
 
+msgid "cli.agents.empty"
+msgstr "Агенты не настроены"
+
+msgid "cli.agents.line"
+msgstr "{name}: {kind}, cost={cost}, enabled={enabled}, models={models}, default={default}"
+
+msgid "cli.agents.discovered"
+msgstr "Агент {name}: найдено моделей {count}"
+
+msgid "cli.agents.updated"
+msgstr "Агент {name}: enabled={enabled}"
+
+msgid "cli.agents.not_found"
+msgstr "Агент {name} не найден"
+
+msgid "common.yes"
+msgstr "да"
+
+msgid "common.no"
+msgstr "нет"
+
 msgid "cli.stats.empty"
 msgstr "Нет данных для статистики"
 

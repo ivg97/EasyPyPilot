@@ -94,6 +94,27 @@ msgstr "Proposal {id} rejected"
 msgid "cli.memory.not_found"
 msgstr "Proposal {id} not found"
 
+msgid "cli.agents.empty"
+msgstr "No agents configured"
+
+msgid "cli.agents.line"
+msgstr "{name}: {kind}, cost={cost}, enabled={enabled}, models={models}, default={default}"
+
+msgid "cli.agents.discovered"
+msgstr "Agent {name}: {count} models discovered"
+
+msgid "cli.agents.updated"
+msgstr "Agent {name}: enabled={enabled}"
+
+msgid "cli.agents.not_found"
+msgstr "Agent {name} not found"
+
+msgid "common.yes"
+msgstr "yes"
+
+msgid "common.no"
+msgstr "no"
+
 msgid "cli.stats.empty"
 msgstr "No statistics yet"
 
