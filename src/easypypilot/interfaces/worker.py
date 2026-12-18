@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import structlog
@@ -186,13 +185,30 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
 
 
 def run_forever(orchestrator: Orchestrator, interval_seconds: int = 30) -> None:
+    import signal
+    import threading
+
+    stop = threading.Event()
+
+    def request_stop(_signum: int, _frame: object) -> None:
+        stop.set()
+
+    previous = {
+        sig: signal.signal(sig, request_stop)
+        for sig in (signal.SIGTERM, signal.SIGINT)
+    }
     orchestrator.startup()
-    while True:
-        try:
-            orchestrator.run_once()
-        except Exception:  # noqa: BLE001 - keep the worker alive
-            _log.exception("worker.cycle.failed")
-        time.sleep(interval_seconds)
+    try:
+        while not stop.is_set():
+            try:
+                orchestrator.run_once()
+            except Exception:  # noqa: BLE001 - keep the worker alive
+                _log.exception("worker.cycle.failed")
+            stop.wait(interval_seconds)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+        orchestrator.shutdown(wait=True)
 
 
 def run_worker(bootstrap: Bootstrap, *, once: bool = False) -> None:
@@ -206,7 +222,7 @@ def run_worker(bootstrap: Bootstrap, *, once: bool = False) -> None:
     _log.info("worker.started", home=str(bootstrap.home))
     if once:
         orchestrator.startup()
-        processed = orchestrator.run_once()
+        processed = orchestrator.run_once(wait=True)
         _log.info("worker.once.finished", processed=processed)
         return
     run_forever(orchestrator)
