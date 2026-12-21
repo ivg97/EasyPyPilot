@@ -317,19 +317,12 @@ class Pipeline:
                     f"(exit {result.exit_code})",
                     result.summary,
                 )
-            if no_commit:
-                try:
-                    patch = self._deps.workspaces.diff(unit.workspace, unit.base_branch)
-                except GitError:
-                    patch = ""
-                self._deps.artifacts.write(
-                    task.key, f"changes.{unit.project.name}.patch", patch
-                )
-            else:
-                self._deps.workspaces.commit_all(
-                    unit.workspace,
-                    f"{task.key}: {incoming.title} ({unit.project.name})",
-                )
+            self._finalize_workspace(
+                task,
+                unit,
+                f"{task.key}: {incoming.title} ({unit.project.name})",
+                no_commit=no_commit,
+            )
 
         self._transition(task, TaskState.VERIFYING)
         self._deps.tasks.save(task)
@@ -400,10 +393,12 @@ class Pipeline:
                             f"(exit {fix_result.exit_code})",
                             fix_result.summary,
                         )
-                    self._deps.workspaces.commit_all(
-                        unit.workspace,
+                    self._finalize_workspace(
+                        task,
+                        unit,
                         f"{task.key}: fix review findings "
                         f"(round {task.fix_attempts}, {unit.project.name})",
+                        no_commit=no_commit,
                     )
                 self._transition(task, TaskState.VERIFYING)
                 self._deps.tasks.save(task)
@@ -658,6 +653,21 @@ class Pipeline:
             self._deps.channel.notify(f"{task.key}: нужен ответ на вопрос")
             self._deps.channel.move(incoming.external_id, "waiting")
         return PipelineResult(task_key=task.key, ok=False, message="waiting for answer")
+
+    def _finalize_workspace(
+        self, task: Task, unit: RepoWorkspace, message: str, *, no_commit: bool
+    ) -> None:
+        """Commit the worktree or refresh the patch artifact (no-commit mode)."""
+        if not no_commit:
+            self._deps.workspaces.commit_all(unit.workspace, message)
+            return
+        try:
+            patch = self._deps.workspaces.diff(unit.workspace, unit.base_branch)
+        except GitError:
+            patch = ""
+        self._deps.artifacts.write(
+            task.key, f"changes.{unit.project.name}.patch", patch
+        )
 
     def _invoke_agent(
         self,

@@ -639,3 +639,48 @@ def test_explicit_branch_uses_detached_worktree(
     ).stdout.strip()
     assert head == "HEAD"  # detached: the main checkout keeps its branch
     assert (tmp_path / "artifacts" / "EPP-7" / "changes.demo.patch").exists()
+
+
+class FixChangingAgent(FakeAgent):
+    def __init__(self) -> None:
+        super().__init__()
+        self.round = 0
+
+    def run(self, request: AgentRequest) -> AgentResult:
+        self.round += 1
+        self.calls.append(request)
+        (request.workspace / "new_module.py").write_text(
+            f"value = {self.round}\n", encoding="utf-8"
+        )
+        return AgentResult(ok=True, exit_code=0, summary="готово", session_id="sess-1")
+
+
+def test_no_commit_applies_to_fix_loop(database, repo: Path, tmp_path: Path) -> None:
+    check = f'{sys.executable} -c "import new_module"'
+    reviewer = FakeReviewer([False, True])
+    description = TASK_MD + "\n## Дополнительно\n- коммиты не делать\n"
+    pipeline, _ = make_pipeline(
+        database,
+        repo,
+        tmp_path,
+        agent=FixChangingAgent(),
+        check=check,
+        reviewer=reviewer,
+    )
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    workspace = tmp_path / "workspaces" / "EPP-7" / "demo"
+    log = subprocess.run(
+        ["git", "log", "--oneline", "-3"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "EPP-7" not in log  # no commits from the fix loop
+    patch = (tmp_path / "artifacts" / "EPP-7" / "changes.demo.patch").read_text(
+        encoding="utf-8"
+    )
+    assert "value = 2" in patch  # the fix round is included in the patch
