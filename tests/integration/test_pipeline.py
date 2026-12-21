@@ -590,3 +590,52 @@ def test_review_uses_router_and_excludes_implementer(
     assert "Ревью: одобрено" in report
     stats = StatsRepository(database.session_factory).model_task_stats()
     assert {item.agent for item in stats} == {"codex", "opencode"}
+
+
+def test_no_commit_no_push_options(database, repo: Path, tmp_path: Path) -> None:
+    description = TASK_MD + "\n## Дополнительно\n- коммиты не делать\n- не пушить\n"
+    pipeline, _ = make_pipeline(database, repo, tmp_path)
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    workspace = tmp_path / "workspaces" / "EPP-7" / "demo"
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "new_module.py" in status  # not committed
+    patch = (tmp_path / "artifacts" / "EPP-7" / "changes.demo.patch").read_text(
+        encoding="utf-8"
+    )
+    assert "new_module.py" in patch
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "push отключён задачей" in report
+
+
+def test_explicit_branch_uses_detached_worktree(
+    database, repo: Path, tmp_path: Path
+) -> None:
+    subprocess.run(["git", "branch", "shared"], cwd=repo, check=True)
+    description = (
+        TASK_MD
+        + "\n## Дополнительно\n- использовать ветку shared (править в ней)\n"
+    )
+    pipeline, _ = make_pipeline(database, repo, tmp_path)
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    workspace = tmp_path / "workspaces" / "EPP-7" / "demo"
+    head = subprocess.run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+        cwd=workspace,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert head == "HEAD"  # detached: the main checkout keeps its branch
+    assert (tmp_path / "artifacts" / "EPP-7" / "changes.demo.patch").exists()

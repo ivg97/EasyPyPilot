@@ -112,3 +112,22 @@ def test_parallel_prepare_on_same_repo(repo: Path, tmp_path: Path) -> None:
 
     assert errors == []
     assert len({item.path for item in results}) == 2
+
+
+def test_detached_worktree_for_branch_checked_out_elsewhere(repo: Path, tmp_path: Path) -> None:
+    git(repo, "checkout", "-b", "shared")
+    manager = WorkspaceManager(tmp_path / "workspaces")
+
+    workspace = manager.prepare(
+        project_name="demo",
+        project_path=repo,
+        task_key="EPP-20",
+        branch="shared",
+        base_branch="shared",
+        detach=True,
+    )
+
+    head = git(workspace.path, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    assert head == "HEAD"  # detached, the main checkout keeps "shared"
+    main_head = git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    assert main_head == "shared"

@@ -90,3 +90,49 @@ def test_render_artifact_contains_key_sections() -> None:
     assert "YouGile id: 1" in artifact
     assert "- [ ] Событие создаётся" in artifact
     assert "tariff-service, auth-bot" in artifact
+
+
+HTML_TASK = (
+    "<p>## Контекст<br>Сервис X отправляет уведомления</p>"
+    "<figure class=\"image\"><img src=\"https://example.com/x.png\"></figure>"
+    "<p>## Требования<br>- Сделать <strong>Y</strong></p>"
+    "<p>## Критерии приёмки<br>- [ ] Y работает</p>"
+    "<p>## Проект<br>demo</p>"
+)
+
+
+def test_html_description_is_converted_to_markdown() -> None:
+    incoming = yougile_task_to_incoming(
+        {"id": 2, "title": "HTML", "description": HTML_TASK}
+    )
+
+    assert "## Контекст" in incoming.description_md
+    assert "**Y**" in incoming.description_md
+    assert "[изображение]" in incoming.description_md
+    assert "<p>" not in incoming.description_md
+    assert "<strong>" not in incoming.description_md
+
+    parsed = parse_task_template(incoming.description_md)
+    assert parsed.valid
+    assert parsed.projects == ["demo"]
+    assert parsed.acceptance == ["Y работает"]
+
+
+def test_plain_markdown_is_kept_as_is() -> None:
+    incoming = yougile_task_to_incoming(
+        {"id": 3, "title": "MD", "description": FULL_TASK}
+    )
+    assert incoming.description_md == FULL_TASK
+
+
+def test_free_form_options_are_understood() -> None:
+    parsed = parse_task_template(
+        "## Требования\n- Сделать\n\n## Критерии приёмки\n- [ ] Работает\n\n"
+        "## Дополнительно\n"
+        "- использовать ветку fix/tg_notify/to4ka (править в ней)\n"
+        "- коммиты не делать\n"
+        "- не пушить\n"
+    )
+    assert parsed.options["ветка"] == "fix/tg_notify/to4ka"
+    assert parsed.options["коммиты"] == "не делать"
+    assert parsed.options["пуш"] == "не делать"

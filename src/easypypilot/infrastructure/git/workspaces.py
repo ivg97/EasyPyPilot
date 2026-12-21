@@ -50,6 +50,7 @@ class WorkspaceManager:
         task_key: str,
         branch: str,
         base_branch: str,
+        detach: bool = False,
     ) -> Workspace:
         target = self._root / task_key / project_name
         if target.exists():
@@ -57,7 +58,11 @@ class WorkspaceManager:
 
         target.parent.mkdir(parents=True, exist_ok=True)
         with _repo_lock(project_path):
-            if self._branch_exists(project_path, branch):
+            if detach:
+                self._git(
+                    project_path, "worktree", "add", "--detach", str(target), base_branch
+                )
+            elif self._branch_exists(project_path, branch):
                 self._git(project_path, "worktree", "add", str(target), branch)
             else:
                 self._git(
@@ -87,10 +92,14 @@ class WorkspaceManager:
         return self._git(workspace.path, "rev-parse", "HEAD").strip()
 
     def diff_stat(self, workspace: Workspace, base: str) -> str:
-        return self._git(workspace.path, "diff", "--stat", f"{base}...HEAD")
+        return self._git(workspace.path, "diff", "--stat", base)
 
     def diff(self, workspace: Workspace, base: str) -> str:
-        return self._git(workspace.path, "diff", f"{base}...HEAD")
+        """Diff against base including uncommitted and untracked changes."""
+        # Intent-to-add makes untracked files visible in `git diff`
+        # without staging their content.
+        self._git(workspace.path, "add", "-N", ".")
+        return self._git(workspace.path, "diff", base)
 
     def _branch_exists(self, repo: Path, branch: str) -> bool:
         result = subprocess.run(

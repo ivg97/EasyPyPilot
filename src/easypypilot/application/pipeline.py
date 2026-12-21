@@ -181,6 +181,12 @@ class Pipeline:
             )
 
         task_type = parsed.options.get("тип", "feature")
+        explicit_branch = parsed.options.get("ветка")
+        no_push = parsed.options.get("пуш", "").lower() in {"не делать", "нет"}
+        no_commit = (
+            parsed.options.get("коммиты", "").lower() in {"не делать", "нет"}
+            or bool(explicit_branch)  # a commit on a detached HEAD would be lost
+        )
         base_override = parsed.options.get("ветка от")
         primary_plan = plan_branch(
             external_id=incoming.display_id or incoming.external_id,
@@ -191,7 +197,7 @@ class Pipeline:
             develop_branch=projects[0].develop_branch,
             task_prefix=self._deps.task_prefix,
         )
-        branch_name = primary_plan.name
+        branch_name = explicit_branch or primary_plan.name
 
         task.projects = [project.name for project in projects]
         task.task_type = task_type
@@ -200,11 +206,17 @@ class Pipeline:
         )
         self._deps.tasks.save(task)
 
+        flags: list[str] = []
+        if no_commit:
+            flags.append("без коммитов")
+        if no_push:
+            flags.append("без push")
         self._deps.channel.comment(
             incoming.external_id,
             f"▶ {task.key}: беру в работу\n"
             f"Проекты: {', '.join(project.name for project in projects)}\n"
-            f"Ветка: {branch_name}",
+            f"Ветка: {branch_name}"
+            + (f"\nОграничения: {', '.join(flags)}" if flags else ""),
         )
         self._deps.channel.move(incoming.external_id, "in_progress")
 
@@ -219,8 +231,12 @@ class Pipeline:
                 develop_branch=project.develop_branch,
                 task_prefix=self._deps.task_prefix,
             )
-            base_branch = base_override or plan.base
-            target_branch = base_override or plan.target
+            if explicit_branch:
+                base_branch = explicit_branch
+                target_branch = explicit_branch
+            else:
+                base_branch = base_override or plan.base
+                target_branch = base_override or plan.target
             try:
                 workspace = self._deps.workspaces.prepare(
                     project_name=project.name,
@@ -228,6 +244,7 @@ class Pipeline:
                     task_key=task.key,
                     branch=branch_name,
                     base_branch=base_branch,
+                    detach=bool(explicit_branch),
                 )
             except GitError as exc:
                 return self._fail(
@@ -300,9 +317,19 @@ class Pipeline:
                     f"(exit {result.exit_code})",
                     result.summary,
                 )
-            self._deps.workspaces.commit_all(
-                unit.workspace, f"{task.key}: {incoming.title} ({unit.project.name})"
-            )
+            if no_commit:
+                try:
+                    patch = self._deps.workspaces.diff(unit.workspace, unit.base_branch)
+                except GitError:
+                    patch = ""
+                self._deps.artifacts.write(
+                    task.key, f"changes.{unit.project.name}.patch", patch
+                )
+            else:
+                self._deps.workspaces.commit_all(
+                    unit.workspace,
+                    f"{task.key}: {incoming.title} ({unit.project.name})",
+                )
 
         self._transition(task, TaskState.VERIFYING)
         self._deps.tasks.save(task)
@@ -396,24 +423,33 @@ class Pipeline:
         notes: list[str] = []
         change_urls: dict[str, str] = {}
         diff_stats: dict[str, str] = {}
-        push_enabled = bool(self._deps.settings.get("permissions.push_branch"))
+        push_enabled = (
+            bool(self._deps.settings.get("permissions.push_branch")) and not no_push
+        )
+        if explicit_branch:
+            notes.append(
+                f"Detached worktree от `{branch_name}`: изменения не закоммичены в ветку."
+            )
         for unit in units:
             if push_enabled:
                 try:
                     self._deps.workspaces.push(unit.workspace)
                 except GitError as exc:
                     notes.append(f"{unit.project.name}: ветка не запушена: {exc}")
-            change_urls[unit.project.name] = self._deps.forge.create_change_request(
-                ChangeRequest(
-                    project_name=unit.project.name,
-                    forge=unit.project.forge,
-                    remote_url=unit.project.remote_url or "",
-                    base=unit.target_branch,
-                    head=branch_name,
-                    title=f"{task.key} [{unit.project.name}]: {incoming.title}",
-                    body=f"Автоматические изменения EasyPyPilot по задаче {task.key}.",
+            if no_push:
+                change_urls[unit.project.name] = "не создавался: push отключён задачей"
+            else:
+                change_urls[unit.project.name] = self._deps.forge.create_change_request(
+                    ChangeRequest(
+                        project_name=unit.project.name,
+                        forge=unit.project.forge,
+                        remote_url=unit.project.remote_url or "",
+                        base=unit.target_branch,
+                        head=branch_name,
+                        title=f"{task.key} [{unit.project.name}]: {incoming.title}",
+                        body=f"Автоматические изменения EasyPyPilot по задаче {task.key}.",
+                    )
                 )
-            )
             try:
                 diff_stats[unit.project.name] = self._deps.workspaces.diff_stat(
                     unit.workspace, unit.base_branch

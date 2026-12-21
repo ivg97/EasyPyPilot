@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from typing import Any
 
 from easypypilot.application.ports import IncomingTask
@@ -30,6 +31,97 @@ _SECTION_ALIASES = {
     "additional": "options",
     "options": "options",
 }
+
+
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
+
+
+class _MarkdownConverter(HTMLParser):
+    """Small HTML -> markdown converter for YouGile descriptions."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._parts: list[str] = []
+        self._href: str | None = None
+        self._in_pre = False
+
+    def _newline(self, count: int) -> None:
+        text = "".join(self._parts)
+        existing = len(text) - len(text.rstrip("\n"))
+        if existing < count:
+            self._parts.append("\n" * (count - existing))
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag in {"p", "div", "section"}:
+            self._newline(2)
+        elif tag == "br":
+            self._parts.append("\n")
+        elif tag == "li":
+            self._newline(1)
+            self._parts.append("- ")
+        elif tag in {"strong", "b"}:
+            self._parts.append("**")
+        elif tag in {"em", "i"}:
+            self._parts.append("_")
+        elif tag == "code":
+            self._parts.append("`")
+        elif tag == "pre":
+            self._newline(1)
+            self._parts.append("```\n")
+            self._in_pre = True
+        elif tag == "img":
+            self._parts.append("[изображение]")
+        elif tag in {"h1", "h2", "h3", "h4"}:
+            self._newline(2)
+            self._parts.append("#" * int(tag[1]) + " ")
+        elif tag in {"ul", "ol"}:
+            self._newline(1)
+        elif tag == "blockquote":
+            self._newline(2)
+            self._parts.append("> ")
+        elif tag == "a" and attributes.get("href"):
+            self._href = attributes["href"]
+            self._parts.append("[")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"p", "div", "section", "h1", "h2", "h3", "h4", "blockquote"}:
+            self._newline(2)
+        elif tag == "li":
+            self._newline(1)
+        elif tag in {"strong", "b"}:
+            self._parts.append("**")
+        elif tag in {"em", "i"}:
+            self._parts.append("_")
+        elif tag == "code":
+            self._parts.append("`")
+        elif tag == "pre":
+            self._parts.append("\n```\n")
+            self._in_pre = False
+        elif tag in {"ul", "ol"}:
+            self._newline(2)
+        elif tag == "a" and self._href:
+            self._parts.append(f"]({self._href})")
+            self._href = None
+
+    def handle_data(self, data: str) -> None:
+        self._parts.append(data if self._in_pre else data.replace("\n", " "))
+
+    def markdown(self) -> str:
+        text = "".join(self._parts)
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def html_to_markdown(html: str) -> str:
+    parser = _MarkdownConverter()
+    parser.feed(html)
+    parser.close()
+    return parser.markdown()
+
+
+def normalize_description(text: str) -> str:
+    """YouGile returns HTML descriptions; convert them to markdown."""
+    return html_to_markdown(text) if _HTML_TAG_RE.search(text) else text
 
 
 @dataclass(frozen=True)
@@ -83,6 +175,16 @@ def _parse_options(section: str) -> dict[str, str]:
         match = re.match(r"^\s*[-*]\s*([^:]+):\s*(.+)$", line)
         if match:
             options[match.group(1).strip().lower()] = match.group(2).strip()
+
+    # Free-form cards often say "использовать ветку X", "коммиты не делать".
+    branch = re.search(r"ветк[ау]\s+([^\s(]+)", section, re.IGNORECASE)
+    if branch and "ветка" not in options and "ветка от" not in options:
+        options["ветка"] = branch.group(1)
+    lowered = section.lower()
+    if re.search(r"коммиты\s+не\s+делать|не\s+коммитить", lowered):
+        options["коммиты"] = "не делать"
+    if re.search(r"не\s+пушить", lowered):
+        options["пуш"] = "не делать"
     return options
 
 
@@ -129,7 +231,7 @@ def yougile_task_to_incoming(payload: Mapping[str, Any]) -> IncomingTask:
     return IncomingTask(
         external_id=str(task_id),
         title=title,
-        description_md=description,
+        description_md=normalize_description(description),
         display_id=str(
             payload.get("idTaskProject") or payload.get("idTaskCommon") or ""
         )
