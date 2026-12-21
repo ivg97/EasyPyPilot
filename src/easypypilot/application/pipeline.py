@@ -465,6 +465,7 @@ class Pipeline:
             notes=notes,
             review=review,
             agents_used=sorted(agents_used),
+            no_commit=no_commit,
         )
         self._deps.artifacts.write(task.key, "report.md", report)
         self._propose_memory(task, incoming, units, branch_name, change_urls, review, agents_used)
@@ -775,6 +776,7 @@ class Pipeline:
         notes: list[str],
         review: ReviewResult | None = None,
         agents_used: list[str] | None = None,
+        no_commit: bool = False,
     ) -> str:
         lines = [
             "## ✅ Готово к проверке",
@@ -794,10 +796,16 @@ class Pipeline:
         lines.append("")
         for unit in units:
             lines.append(f"### {unit.project.name}")
+            lines.append(f"- Ветка: `{branch}` → `{unit.target_branch}`")
             lines.append(
-                f"- MR/PR в `{unit.target_branch}`: "
-                f"{change_urls.get(unit.project.name, '—')}"
+                f"- MR/PR: {change_urls.get(unit.project.name, '—')}"
             )
+            if no_commit:
+                patch_path = self._deps.artifacts.file_path(
+                    task.key, f"changes.{unit.project.name}.patch"
+                )
+                lines.append(f"- Патч: `{patch_path}`")
+                lines.append(f"- Перенос проекта: `git apply {patch_path}`")
             stat = diff_stats.get(unit.project.name)
             if stat:
                 lines.extend(["```", stat.strip(), "```"])

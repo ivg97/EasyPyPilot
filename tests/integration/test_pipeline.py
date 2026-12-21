@@ -185,6 +185,8 @@ def test_happy_path(database, repo: Path, tmp_path: Path) -> None:
     workspace = tmp_path / "workspaces" / "EPP-7" / "demo"
     assert (workspace / "new_module.py").exists()
     assert "✅" in (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "git apply" not in report  # committed mode has no patch artifact
 
     task = TaskRepository(database.session_factory).get_by_yougile("7")
     assert task is not None
@@ -614,6 +616,9 @@ def test_no_commit_no_push_options(database, repo: Path, tmp_path: Path) -> None
     assert "new_module.py" in patch
     report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
     assert "push отключён задачей" in report
+    patch_path = tmp_path / "artifacts" / "EPP-7" / "changes.demo.patch"
+    assert f"git apply {patch_path}" in report
+    assert f"Патч: `{patch_path}`" in report
 
 
 def test_explicit_branch_uses_detached_worktree(

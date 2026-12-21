@@ -42,3 +42,6 @@ class ArtifactStore:
     def read(self, task_key: str, name: str) -> str:
         path = self.task_dir(task_key) / name
         return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def file_path(self, task_key: str, name: str) -> Path:
+        return self.task_dir(task_key) / name
