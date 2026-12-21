@@ -526,6 +526,7 @@ class Pipeline:
                 test_report=verify.report,
                 workspace=units[0].workspace.path,
                 exclude_agents=frozenset(agents_used),
+                local_task_id=task.id,
             )
         )
 

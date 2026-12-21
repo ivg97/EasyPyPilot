@@ -91,7 +91,12 @@ def test_executor_reviewer_routes_with_exclusions(tmp_path: Path) -> None:
             exclude: frozenset[str] | set[str] = frozenset(),
         ) -> ExecutionOutcome:
             self.calls.append(
-                {"capability": capability, "exclude": set(exclude), "prompt": request.prompt}
+                {
+                    "capability": capability,
+                    "exclude": set(exclude),
+                    "prompt": request.prompt,
+                    "task_id": task_id,
+                }
             )
             return ExecutionOutcome(
                 AgentResult(ok=True, exit_code=0, summary="VERDICT: APPROVED"),
@@ -112,6 +117,7 @@ def test_executor_reviewer_routes_with_exclusions(tmp_path: Path) -> None:
             test_report="ok",
             workspace=tmp_path,
             exclude_agents=frozenset({"codex"}),
+            local_task_id="t1",
         )
     )
 
@@ -119,4 +125,5 @@ def test_executor_reviewer_routes_with_exclusions(tmp_path: Path) -> None:
     assert "opencode" in result.summary
     assert executor.calls[0]["capability"] == "review"
     assert executor.calls[0]["exclude"] == {"codex"}
+    assert executor.calls[0]["task_id"] == "t1"
     assert "EPP-2" in executor.calls[0]["prompt"]

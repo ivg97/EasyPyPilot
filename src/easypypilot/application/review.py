@@ -40,6 +40,7 @@ class ReviewRequest:
     test_report: str
     workspace: Path
     exclude_agents: frozenset[str] = field(default_factory=frozenset)
+    local_task_id: str | None = None
 
 
 class Reviewer(Protocol):
@@ -160,6 +161,7 @@ class ExecutorReviewer:
             ),
             capability="review",
             exclude=request.exclude_agents,
+            task_id=request.local_task_id,
         )
         parsed = parse_review_output(outcome.result.summary)
         header = f"Исполнитель ревью: {outcome.agent} ({outcome.model or 'default'})"

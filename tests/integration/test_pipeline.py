@@ -31,6 +31,7 @@ from easypypilot.infrastructure.storage.repositories.agents import AgentReposito
 from easypypilot.infrastructure.storage.repositories.outbox import OutboxRepository
 from easypypilot.infrastructure.storage.repositories.projects import Project, ProjectRepository
 from easypypilot.infrastructure.storage.repositories.questions import QuestionRepository
+from easypypilot.infrastructure.storage.repositories.runs import StatsRepository, StepRunRepository
 from easypypilot.infrastructure.storage.repositories.settings import SettingsRepository
 from easypypilot.infrastructure.storage.repositories.tasks import TaskRepository
 from easypypilot.infrastructure.storage.repositories.usage import UsageRepository
@@ -563,7 +564,11 @@ def test_review_uses_router_and_excludes_implementer(
     router = ModelRouter(settings, ModelRegistry(agent_repo))
     implementer = FakeAgent()
     review_agent = ReviewAgent()
-    executor = AgentExecutor(router, {"codex": implementer, "opencode": review_agent})
+    executor = AgentExecutor(
+        router,
+        {"codex": implementer, "opencode": review_agent},
+        step_runs=StepRunRepository(database.session_factory),
+    )
     reviewer = ExecutorReviewer(executor, prompts_dir=ROOT / "prompts")
     check = f'{sys.executable} -c "import new_module"'
 
@@ -583,3 +588,5 @@ def test_review_uses_router_and_excludes_implementer(
     assert review_agent.calls == 1  # ревью ушло в OpenCode
     report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
     assert "Ревью: одобрено" in report
+    stats = StatsRepository(database.session_factory).model_task_stats()
+    assert {item.agent for item in stats} == {"codex", "opencode"}

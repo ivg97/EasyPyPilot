@@ -3,8 +3,19 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
+
+_LOCKS: dict[Path, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _repo_lock(path: Path) -> threading.Lock:
+    """One lock per origin repository: git worktree operations must not race."""
+    resolved = path.resolve()
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(resolved, threading.Lock())
 
 
 class GitError(RuntimeError):
