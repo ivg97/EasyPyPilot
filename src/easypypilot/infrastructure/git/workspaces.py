@@ -91,6 +91,16 @@ class WorkspaceManager:
     def head_sha(self, workspace: Workspace) -> str:
         return self._git(workspace.path, "rev-parse", "HEAD").strip()
 
+    @staticmethod
+    def current_branch(repo: Path) -> str:
+        result = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout.strip() if result.returncode == 0 else ""
+
     def diff_stat(self, workspace: Workspace, base: str) -> str:
         return self._git(workspace.path, "diff", "--stat", base)
 

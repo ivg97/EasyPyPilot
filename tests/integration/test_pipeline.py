@@ -689,3 +689,63 @@ def test_no_commit_applies_to_fix_loop(database, repo: Path, tmp_path: Path) -> 
         encoding="utf-8"
     )
     assert "value = 2" in patch  # the fix round is included in the patch
+
+
+def test_auto_transfer_requires_permission(database, repo: Path, tmp_path: Path) -> None:
+    description = (
+        TASK_MD + "\n## Дополнительно\n- коммиты не делать\n- перенос: auto\n"
+    )
+    pipeline, _ = make_pipeline(database, repo, tmp_path)
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "permissions.apply_patch=false" in report
+    assert not (repo / "new_module.py").exists()
+
+
+def test_auto_transfer_applies_patch_when_allowed(
+    database, repo: Path, tmp_path: Path
+) -> None:
+    SettingsService(SettingsRepository(database.session_factory)).set(
+        "permissions.apply_patch", True
+    )
+    git(repo, "checkout", "develop")
+    description = (
+        TASK_MD + "\n## Дополнительно\n- коммиты не делать\n- перенос: auto\n"
+    )
+    pipeline, _ = make_pipeline(database, repo, tmp_path)
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    assert (repo / "new_module.py").exists()  # applied, not committed
+    status = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "new_module.py" in status
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "патч применён" in report
+
+
+def test_auto_transfer_skips_wrong_branch(database, repo: Path, tmp_path: Path) -> None:
+    SettingsService(SettingsRepository(database.session_factory)).set(
+        "permissions.apply_patch", True
+    )
+    # main checkout stays on "main", while the MR target is "develop"
+    description = (
+        TASK_MD + "\n## Дополнительно\n- коммиты не делать\n- перенос: auto\n"
+    )
+    pipeline, _ = make_pipeline(database, repo, tmp_path)
+
+    result = pipeline.handle(incoming(description=description))
+
+    assert result.ok, result.message
+    assert not (repo / "new_module.py").exists()
+    report = (tmp_path / "artifacts" / "EPP-7" / "report.md").read_text(encoding="utf-8")
+    assert "перенос пропущен" in report

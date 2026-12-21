@@ -30,6 +30,7 @@ DEFAULTS: dict[str, JsonValue] = {
     "permissions.merge": False,
     "permissions.deploy": False,
     "permissions.access_production": False,
+    "permissions.apply_patch": False,
     # UI
     "ui.language": "ru",
     "ui.timezone": "Europe/Moscow",

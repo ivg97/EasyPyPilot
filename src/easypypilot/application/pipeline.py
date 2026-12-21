@@ -416,6 +416,7 @@ class Pipeline:
             observe_fix_attempts(task.fix_attempts)
 
         notes: list[str] = []
+        notes.extend(self._auto_transfer(task, parsed, units, no_commit=no_commit))
         change_urls: dict[str, str] = {}
         diff_stats: dict[str, str] = {}
         push_enabled = (
@@ -717,6 +718,72 @@ class Pipeline:
                 f"Исполнители: {', '.join(sorted(agents_used)) or '—'}",
                 source=task.key,
             )
+
+    def _auto_transfer(
+        self,
+        task: Task,
+        parsed: ParsedTask,
+        units: list[RepoWorkspace],
+        *,
+        no_commit: bool,
+    ) -> list[str]:
+        """Apply the patch to the main checkout when the card explicitly asks.
+
+        Requires ``permissions.apply_patch`` (default false): a card cannot
+        write into the user's checkout on its own.
+        """
+        requested = parsed.options.get("перенос", "").strip().lower()
+        if requested not in {"auto", "авто", "да", "патч", "применить"}:
+            return []
+        if not no_commit:
+            return ["Перенос не нужен: изменения закоммичены в ветку."]
+        if not bool(self._deps.settings.get("permissions.apply_patch")):
+            return ["Перенос запрошен, но permissions.apply_patch=false."]
+
+        notes: list[str] = []
+        for unit in units:
+            patch = self._deps.artifacts.file_path(
+                task.key, f"changes.{unit.project.name}.patch"
+            )
+            if not patch.exists():
+                notes.append(f"{unit.project.name}: патч не найден, перенос пропущен.")
+                continue
+            current = self._deps.workspaces.current_branch(unit.project.path)
+            if current != unit.target_branch:
+                notes.append(
+                    f"{unit.project.name}: чекаут на `{current}`, ожидалась "
+                    f"`{unit.target_branch}` — перенос пропущен."
+                )
+                continue
+            check = subprocess.run(
+                ["git", "apply", "--check", str(patch)],
+                cwd=unit.project.path,
+                capture_output=True,
+                text=True,
+            )
+            if check.returncode != 0:
+                notes.append(
+                    f"{unit.project.name}: патч не применяется — "
+                    f"{check.stderr.strip()[:500]}"
+                )
+                continue
+            applied = subprocess.run(
+                ["git", "apply", str(patch)],
+                cwd=unit.project.path,
+                capture_output=True,
+                text=True,
+            )
+            if applied.returncode == 0:
+                notes.append(
+                    f"{unit.project.name}: патч применён в {unit.project.path} "
+                    "(без коммита)."
+                )
+            else:
+                notes.append(
+                    f"{unit.project.name}: ошибка применения — "
+                    f"{applied.stderr.strip()[:500]}"
+                )
+        return notes
 
     def _verify_many(self, units: list[RepoWorkspace]) -> VerifyResult:
         reports: list[str] = []
