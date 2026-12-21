@@ -46,6 +46,7 @@ def make_orchestrator(database, source: StubSource, pipeline: StubPipeline, inta
         {
             "yougile.comment": lambda payload: delivered.append(("comment", payload)),
             "yougile.move": lambda payload: delivered.append(("move", payload)),
+            "telegram.send": lambda payload: delivered.append(("telegram", payload)),
         },
     )
     orchestrator = Orchestrator(
@@ -127,6 +128,25 @@ def test_tasks_run_in_parallel(database) -> None:
 
     # The third task was never submitted: the two slots were busy.
     assert sorted(pipeline.handled) == ["a", "b"]
+
+
+def test_outbox_from_finished_task_is_dispatched(database) -> None:
+    outbox = OutboxRepository(database.session_factory)
+
+    class EnqueuePipeline:
+        def handle(self, incoming: IncomingTask) -> PipelineResult:
+            outbox.add("telegram.send", {"text": incoming.external_id})
+            return PipelineResult(task_key=incoming.external_id, ok=True, message="done")
+
+    orchestrator, delivered = make_orchestrator(
+        database,
+        StubSource([IncomingTask("a", "A", "")]),
+        EnqueuePipeline(),  # type: ignore[arg-type]
+    )
+
+    orchestrator.run_once(wait=True)
+
+    assert ("telegram", {"text": "a"}) in delivered
 
 
 def test_running_task_is_not_submitted_twice(database) -> None:

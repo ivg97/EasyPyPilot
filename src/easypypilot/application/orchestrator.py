@@ -115,6 +115,9 @@ class Orchestrator:
             for future in list(self._running):
                 future.result()
             self._reap()
+
+        # Deliver side effects produced by tasks that finished in this cycle.
+        self._dispatcher.dispatch()
         return submitted
 
     def shutdown(self, *, wait: bool = True) -> None:
