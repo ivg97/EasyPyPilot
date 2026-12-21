@@ -56,18 +56,20 @@ class WorkspaceManager:
             return Workspace(target, branch, project_name, project_path)
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        if self._branch_exists(project_path, branch):
-            self._git(project_path, "worktree", "add", str(target), branch)
-        else:
-            self._git(
-                project_path, "worktree", "add", "-b", branch, str(target), base_branch
-            )
+        with _repo_lock(project_path):
+            if self._branch_exists(project_path, branch):
+                self._git(project_path, "worktree", "add", str(target), branch)
+            else:
+                self._git(
+                    project_path, "worktree", "add", "-b", branch, str(target), base_branch
+                )
         return Workspace(target, branch, project_name, project_path)
 
     def remove(self, workspace: Workspace) -> None:
-        self._git(
-            workspace.origin, "worktree", "remove", "--force", str(workspace.path)
-        )
+        with _repo_lock(workspace.origin):
+            self._git(
+                workspace.origin, "worktree", "remove", "--force", str(workspace.path)
+            )
 
     def commit_all(self, workspace: Workspace, message: str) -> bool:
         """Stage and commit everything; returns False when there is nothing to commit."""

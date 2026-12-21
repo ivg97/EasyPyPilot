@@ -81,3 +81,34 @@ def test_commit_and_remove(repo: Path, tmp_path: Path) -> None:
     assert not workspace.path.exists()
     branches = git(repo, "branch", "--list", "feature/EPP-2-demo")
     assert "feature/EPP-2-demo" in branches
+
+
+def test_parallel_prepare_on_same_repo(repo: Path, tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path / "workspaces")
+    results = []
+    errors: list[Exception] = []
+
+    def prepare(task_key: str) -> None:
+        try:
+            results.append(
+                manager.prepare(
+                    project_name="demo",
+                    project_path=repo,
+                    task_key=task_key,
+                    branch=f"feature/{task_key}",
+                    base_branch="develop",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - collected for the assertion
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=prepare, args=(f"EPP-{index}",)) for index in (10, 11)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len({item.path for item in results}) == 2
