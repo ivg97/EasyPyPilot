@@ -40,6 +40,7 @@ render() {
         -e "s|@HOME_DIR@|$HOME_DIR|g" \
         -e "s|@CONFIG_DIR@|$CONFIG_DIR|g" \
         -e "s|@USER@|$USER|g" \
+        -e "s|@PATH@|$PATH|g" \
         -e "s|@UV@|$UV_BIN|g" \
         "$template" > "$target"
 }

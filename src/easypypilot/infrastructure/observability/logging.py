@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from collections.abc import MutableMapping
 from pathlib import Path
@@ -14,6 +15,25 @@ REDACT_KEYS = frozenset(
     {"token", "authorization", "password", "cookie", "secret", "api_key", "access_token"}
 )
 REDACTED = "***"
+
+# Secrets that may appear inside free-form log lines (e.g. httpx URLs).
+_SECRET_PATTERNS = (
+    re.compile(r"(bot\d+:)[A-Za-z0-9_-]+"),
+    re.compile(r"(Bearer\s+)[A-Za-z0-9._-]+"),
+    re.compile(r"(PRIVATE-TOKEN[\"':=\s]+)[A-Za-z0-9._-]+", re.IGNORECASE),
+)
+
+
+class SecretFilter(logging.Filter):
+    """Redacts tokens embedded in log messages (URLs, headers)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        for pattern in _SECRET_PATTERNS:
+            message = pattern.sub(r"\1***", message)
+        record.msg = message
+        record.args = ()
+        return True
 
 
 def redact(value: Any) -> Any:
@@ -47,6 +67,10 @@ def configure_logging(
     if log_file is not None:
         log_file.parent.mkdir(parents=True, exist_ok=True)
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
+
+    secret_filter = SecretFilter()
+    for handler in handlers:
+        handler.addFilter(secret_filter)
 
     logging.basicConfig(
         format="%(message)s",

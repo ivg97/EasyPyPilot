@@ -64,6 +64,10 @@ def test_systemd_units_and_timer() -> None:
     ):
         content = (ROOT / "scripts" / name).read_text(encoding="utf-8")
         assert "ExecStart=" in content
+        # user units must not set User=: the user manager cannot set groups
+        assert "User=" not in content
+        # the service PATH must include the user's agent binaries
+        assert 'Environment="PATH=@PATH@"' in content
     timer = (ROOT / "scripts" / "easypypilot-backup.timer").read_text(encoding="utf-8")
     assert "OnCalendar=" in timer
     assert "WantedBy=timers.target" in timer

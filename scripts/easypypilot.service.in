@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=@USER@
 WorkingDirectory=@PROJECT_DIR@
+Environment="PATH=@PATH@"
 EnvironmentFile=-@CONFIG_DIR@/env
 ExecStart=@UV@ run --project @PROJECT_DIR@ easypypilot worker
 Restart=on-failure

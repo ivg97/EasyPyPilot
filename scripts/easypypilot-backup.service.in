@@ -4,6 +4,6 @@ After=default.target
 
 [Service]
 Type=oneshot
-User=@USER@
 WorkingDirectory=@PROJECT_DIR@
+Environment="PATH=@PATH@"
 ExecStart=@UV@ run --project @PROJECT_DIR@ python @PROJECT_DIR@/scripts/backup_db.py --db @HOME_DIR@/data/easypypilot.db --backup-dir @HOME_DIR@/backups --keep 7
