@@ -157,6 +157,14 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
             budget=BudgetService(settings, usage),
             memory=MemoryStore(bootstrap.home / "memory"),
             sandbox=sandbox,
+            git_tokens={
+                forge_name: token_value
+                for forge_name, token_value in (
+                    ("github", _secret(bootstrap.github_token)),
+                    ("gitlab", _secret(bootstrap.gitlab_token)),
+                )
+                if token_value
+            },
         )
     )
 

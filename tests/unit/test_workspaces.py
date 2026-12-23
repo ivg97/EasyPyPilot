@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from easypypilot.infrastructure.git.workspaces import WorkspaceManager
+from easypypilot.infrastructure.git.workspaces import Workspace, WorkspaceManager
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -131,3 +131,41 @@ def test_detached_worktree_for_branch_checked_out_elsewhere(repo: Path, tmp_path
     assert head == "HEAD"  # detached, the main checkout keeps "shared"
     main_head = git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
     assert main_head == "shared"
+
+
+def test_push_command_hides_token(tmp_path: Path) -> None:
+    manager = WorkspaceManager(tmp_path / "workspaces")
+    workspace = Workspace(tmp_path, "feature/x", "demo", tmp_path)
+
+    args, env = manager._push_command(workspace, "origin", "secret-token", "x-access-token")
+
+    assert "secret-token" not in " ".join(args)
+    assert any("credential.helper=" in arg for arg in args)
+    assert env is not None
+    assert env["EASYPYPILOT_GIT_TOKEN"] == "secret-token"
+
+
+def test_push_to_bare_remote(repo: Path, tmp_path: Path) -> None:
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--bare", str(bare)], check=True, capture_output=True)
+    git(repo, "remote", "add", "origin", str(bare))
+    manager = WorkspaceManager(tmp_path / "workspaces")
+    workspace = manager.prepare(
+        project_name="demo",
+        project_path=repo,
+        task_key="EPP-30",
+        branch="feature/EPP-30-x",
+        base_branch="develop",
+    )
+    (workspace.path / "pushed.py").write_text("x = 1\n", encoding="utf-8")
+    manager.commit_all(workspace, "EPP-30: push test")
+
+    manager.push(workspace)
+
+    branches = subprocess.run(
+        ["git", "--git-dir", str(bare), "branch"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "feature/EPP-30-x" in branches

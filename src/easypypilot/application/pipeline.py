@@ -7,6 +7,7 @@ Every external side effect goes through the outbox channel.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -82,6 +83,7 @@ class PipelineDeps:
     budget: BudgetService | None = None
     memory: MemoryStore | None = None
     sandbox: CommandRunner | None = None
+    git_tokens: Mapping[str, str] = field(default_factory=dict)
     task_prefix: str = "EPP"
 
 
@@ -429,7 +431,13 @@ class Pipeline:
         for unit in units:
             if push_enabled:
                 try:
-                    self._deps.workspaces.push(unit.workspace)
+                    self._deps.workspaces.push(
+                        unit.workspace,
+                        token=self._deps.git_tokens.get(unit.project.forge),
+                        username=(
+                            "x-access-token" if unit.project.forge == "github" else "oauth2"
+                        ),
+                    )
                 except GitError as exc:
                     notes.append(f"{unit.project.name}: ветка не запушена: {exc}")
             if no_push:

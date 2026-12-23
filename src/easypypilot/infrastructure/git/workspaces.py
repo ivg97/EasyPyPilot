@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -85,8 +86,38 @@ class WorkspaceManager:
         self._git(workspace.path, "commit", "-m", message)
         return True
 
-    def push(self, workspace: Workspace, remote: str = "origin") -> None:
-        self._git(workspace.path, "push", "-u", remote, workspace.branch)
+    def push(
+        self,
+        workspace: Workspace,
+        remote: str = "origin",
+        *,
+        token: str | None = None,
+        username: str = "x-access-token",
+    ) -> None:
+        """Push the branch; a token is passed via env, never via argv."""
+        args, env = self._push_command(workspace, remote, token, username)
+        self._git(workspace.path, *args, env=env)
+
+    @staticmethod
+    def _push_command(
+        workspace: Workspace,
+        remote: str,
+        token: str | None,
+        username: str,
+    ) -> tuple[list[str], dict[str, str] | None]:
+        args: list[str] = []
+        env: dict[str, str] | None = None
+        if token:
+            helper = (
+                f"!f() {{ echo username={username}; "
+                'echo "password=${EASYPYPILOT_GIT_TOKEN}"; }; f'
+            )
+            args.extend(
+                ["-c", "credential.helper=", "-c", f"credential.helper={helper}"]
+            )
+            env = {**os.environ, "EASYPYPILOT_GIT_TOKEN": token}
+        args.extend(["push", "-u", remote, workspace.branch])
+        return args, env
 
     def head_sha(self, workspace: Workspace) -> str:
         return self._git(workspace.path, "rev-parse", "HEAD").strip()
@@ -121,8 +152,10 @@ class WorkspaceManager:
         return result.returncode == 0
 
     @staticmethod
-    def _git(cwd: Path, *args: str) -> str:
-        result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+        result = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, env=env
+        )
         if result.returncode != 0:
             raise GitError(
                 f"git {' '.join(args)} (в {cwd}): {result.stderr.strip() or result.stdout.strip()}"
