@@ -58,6 +58,11 @@ DEFAULTS: dict[str, JsonValue] = {
     "observability.log_level": "info",
     "observability.metrics_enabled": True,
     "observability.metrics_port": 9101,
+    # alerts
+    "alert.budget_warn_percent": 80,
+    "alert.budget_critical_percent": 100,
+    "alert.failure_series_limit": 3,
+    "alert.outbox_stuck_minutes": 15,
     # routing
     "routing.policy": {
         "implement": ["codex", "opencode", "qwen"],
@@ -89,7 +94,10 @@ class SettingsError(ValueError):
 def validate_setting(key: str, value: JsonValue) -> None:
     """Validate a setting against the schema in :data:`DEFAULTS`."""
     if key not in DEFAULTS:
-        raise SettingsError(f"Неизвестная настройка: {key}")
+        # Alert state keys (alert.*.sent_at etc.) are free-form state.
+        if not key.startswith("alert."):
+            raise SettingsError(f"Неизвестная настройка: {key}")
+        return
 
     allowed = ENUMS.get(key)
     if allowed is not None and value not in allowed:

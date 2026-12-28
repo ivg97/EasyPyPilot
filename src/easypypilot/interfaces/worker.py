@@ -7,6 +7,7 @@ from pathlib import Path
 import structlog
 
 from easypypilot.application.agent_executor import AgentExecutor
+from easypypilot.application.alerts import AlertService
 from easypypilot.application.answers import AnswerIntake, CompositeAnswerIntake
 from easypypilot.application.budget import BudgetService
 from easypypilot.application.orchestrator import Orchestrator
@@ -181,6 +182,14 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
         )
         pollers.append(TelegramAnswerPoller(inbox, pipeline.resume))
 
+    alerts = AlertService(
+        settings=settings,
+        budget=BudgetService(settings, usage),
+        tasks=tasks,
+        outbox=outbox,
+        notifier=telegram,
+    )
+
     return Orchestrator(
         pipeline=pipeline,
         source=source,
@@ -189,6 +198,7 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
         dispatcher=dispatcher,
         settings=settings,
         answer_intake=CompositeAnswerIntake(*pollers),
+        alerts=alerts,
     )
 
 

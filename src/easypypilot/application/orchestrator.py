@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import structlog
 
+from easypypilot.application.alerts import AlertService
 from easypypilot.application.answers import AnswerIntake
 from easypypilot.application.outbox import OutboxChannel, OutboxDispatcher
 from easypypilot.application.pipeline import Pipeline, PipelineResult
@@ -41,6 +42,7 @@ class Orchestrator:
         dispatcher: OutboxDispatcher,
         settings: SettingsService,
         answer_intake: AnswerIntake | None = None,
+        alerts: AlertService | None = None,
         pool: ThreadPoolExecutor | None = None,
         max_workers: int | None = None,
     ) -> None:
@@ -51,6 +53,7 @@ class Orchestrator:
         self._dispatcher = dispatcher
         self._settings = settings
         self._answer_intake = answer_intake
+        self._alerts = alerts
 
         self._max_slots = max(
             1,
@@ -89,6 +92,9 @@ class Orchestrator:
             self._answer_intake.poll()
         self._dispatcher.dispatch()
         self._reap()
+        if self._alerts is not None:
+            self._alerts.check_budget()
+            self._alerts.check_outbox()
 
         limit = max(
             1, min(int(self._settings.get("server.max_parallel_tasks")), self._max_slots)
@@ -142,6 +148,8 @@ class Orchestrator:
                     ok=getattr(result, "ok", None),
                     message=getattr(result, "message", ""),
                 )
+                if self._alerts is not None:
+                    self._alerts.record_failure(info.external_id, result.ok)
         WORKER_SLOTS_BUSY.set(len(self._running))
 
     def _is_active_in_db(self, external_id: str) -> bool:
