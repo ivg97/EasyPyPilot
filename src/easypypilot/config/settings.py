@@ -77,6 +77,11 @@ DEFAULTS: dict[str, JsonValue] = {
     "sandbox.network": "bridge",
     "sandbox.memory": "4g",
     "sandbox.cpus": "2",
+    # retention
+    "retention.workspaces_max_age_days": 7,
+    "retention.artifacts_max_age_days": 30,
+    "retention.log_max_size_mb": 50,
+    "retention.log_keep": 10,
 }
 
 ENUMS: dict[str, frozenset[str]] = {

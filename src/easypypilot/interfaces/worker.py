@@ -197,6 +197,7 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
         channel=OutboxChannel(outbox),
         dispatcher=dispatcher,
         settings=settings,
+        home=bootstrap.home,
         answer_intake=CompositeAnswerIntake(*pollers),
         alerts=alerts,
     )
