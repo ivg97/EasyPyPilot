@@ -77,6 +77,8 @@ DEFAULTS: dict[str, JsonValue] = {
     "sandbox.network": "bridge",
     "sandbox.memory": "4g",
     "sandbox.cpus": "2",
+    # max concurrent runs per agent (threading semaphore)
+    "agent.max_concurrent": {},
     # retention
     "retention.workspaces_max_age_days": 7,
     "retention.artifacts_max_age_days": 30,

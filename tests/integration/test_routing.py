@@ -129,6 +129,31 @@ def test_executor_does_not_fall_back_on_task_error(database) -> None:
     assert opencode.calls == 0
 
 
+def test_executor_semaphore_created_for_configured_agents(database) -> None:
+    router = _router(database, {"implement": ["codex", "opencode"]})
+    executor = AgentExecutor(
+        router,
+        {
+            "codex": StubAgent(AgentResult(ok=True, exit_code=0)),
+            "opencode": StubAgent(AgentResult(ok=True, exit_code=0)),
+        },
+        max_concurrent={"codex": 1, "opencode": 3},
+    )
+
+    assert executor._semaphores["codex"]._value == 1
+    assert executor._semaphores["opencode"]._value == 3
+    assert "qwen" not in executor._semaphores
+
+
+def test_executor_semaphore_empty_by_default(database) -> None:
+    router = _router(database, {"implement": ["codex"]})
+    executor = AgentExecutor(
+        router,
+        {"codex": StubAgent(AgentResult(ok=True, exit_code=0))},
+    )
+    assert executor._semaphores == {}
+
+
 def test_executor_records_step_and_agent_runs(database) -> None:
     from easypypilot.domain.task import Task
 

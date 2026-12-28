@@ -118,12 +118,14 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
     }
     usage = UsageRepository(factory)
     router = ModelRouter(settings, ModelRegistry(AgentRepository(factory)))
+    max_concurrent = settings.get("agent.max_concurrent") or {}
     executor = AgentExecutor(
         router,
         agents,
         usage,
         step_runs=StepRunRepository(factory),
         agent_runs=AgentRunRepository(factory),
+        max_concurrent=max_concurrent,
     )
     sandbox = (
         DockerRunner(
