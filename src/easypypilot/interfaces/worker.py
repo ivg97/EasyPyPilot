@@ -7,6 +7,7 @@ from pathlib import Path
 import structlog
 
 from easypypilot.application.agent_executor import AgentExecutor
+from easypypilot.application.alerts import AlertService
 from easypypilot.application.answers import AnswerIntake, CompositeAnswerIntake
 from easypypilot.application.budget import BudgetService
 from easypypilot.application.orchestrator import Orchestrator
@@ -117,12 +118,14 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
     }
     usage = UsageRepository(factory)
     router = ModelRouter(settings, ModelRegistry(AgentRepository(factory)))
+    max_concurrent = settings.get("agent.max_concurrent") or {}
     executor = AgentExecutor(
         router,
         agents,
         usage,
         step_runs=StepRunRepository(factory),
         agent_runs=AgentRunRepository(factory),
+        max_concurrent=max_concurrent,
     )
     sandbox = (
         DockerRunner(
@@ -181,6 +184,14 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
         )
         pollers.append(TelegramAnswerPoller(inbox, pipeline.resume))
 
+    alerts = AlertService(
+        settings=settings,
+        budget=BudgetService(settings, usage),
+        tasks=tasks,
+        outbox=outbox,
+        notifier=telegram,
+    )
+
     return Orchestrator(
         pipeline=pipeline,
         source=source,
@@ -188,7 +199,9 @@ def build_orchestrator(bootstrap: Bootstrap) -> Orchestrator:
         channel=OutboxChannel(outbox),
         dispatcher=dispatcher,
         settings=settings,
+        home=bootstrap.home,
         answer_intake=CompositeAnswerIntake(*pollers),
+        alerts=alerts,
     )
 
 

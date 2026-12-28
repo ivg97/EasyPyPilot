@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 from easypypilot.application.orchestrator import Orchestrator
 from easypypilot.application.outbox import OutboxChannel, OutboxDispatcher
@@ -37,7 +38,13 @@ class StubPipeline:
         return PipelineResult(task_key=incoming.external_id, ok=True, message="done")
 
 
-def make_orchestrator(database, source: StubSource, pipeline: StubPipeline, intake=None):
+def make_orchestrator(
+    database,
+    source: StubSource,
+    pipeline: StubPipeline,
+    intake=None,
+    home: Path | None = None,
+):
     outbox = OutboxRepository(database.session_factory)
     channel = OutboxChannel(outbox)
     delivered: list[tuple[str, dict]] = []
@@ -57,6 +64,8 @@ def make_orchestrator(database, source: StubSource, pipeline: StubPipeline, inta
         dispatcher=dispatcher,
         settings=SettingsService(SettingsRepository(database.session_factory)),
         answer_intake=intake,
+        alerts=None,
+        home=home or Path.home() / "easypypilot-test",
     )
     return orchestrator, delivered
 

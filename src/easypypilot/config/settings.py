@@ -58,6 +58,11 @@ DEFAULTS: dict[str, JsonValue] = {
     "observability.log_level": "info",
     "observability.metrics_enabled": True,
     "observability.metrics_port": 9101,
+    # alerts
+    "alert.budget_warn_percent": 80,
+    "alert.budget_critical_percent": 100,
+    "alert.failure_series_limit": 3,
+    "alert.outbox_stuck_minutes": 15,
     # routing
     "routing.policy": {
         "implement": ["codex", "opencode", "qwen"],
@@ -72,6 +77,13 @@ DEFAULTS: dict[str, JsonValue] = {
     "sandbox.network": "bridge",
     "sandbox.memory": "4g",
     "sandbox.cpus": "2",
+    # max concurrent runs per agent (threading semaphore)
+    "agent.max_concurrent": {},
+    # retention
+    "retention.workspaces_max_age_days": 7,
+    "retention.artifacts_max_age_days": 30,
+    "retention.log_max_size_mb": 50,
+    "retention.log_keep": 10,
 }
 
 ENUMS: dict[str, frozenset[str]] = {
@@ -89,7 +101,10 @@ class SettingsError(ValueError):
 def validate_setting(key: str, value: JsonValue) -> None:
     """Validate a setting against the schema in :data:`DEFAULTS`."""
     if key not in DEFAULTS:
-        raise SettingsError(f"Неизвестная настройка: {key}")
+        # Alert state keys (alert.*.sent_at etc.) are free-form state.
+        if not key.startswith("alert."):
+            raise SettingsError(f"Неизвестная настройка: {key}")
+        return
 
     allowed = ENUMS.get(key)
     if allowed is not None and value not in allowed:

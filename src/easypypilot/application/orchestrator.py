@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 
 import structlog
 
+from easypypilot.application.alerts import AlertService
 from easypypilot.application.answers import AnswerIntake
 from easypypilot.application.outbox import OutboxChannel, OutboxDispatcher
 from easypypilot.application.pipeline import Pipeline, PipelineResult
@@ -19,6 +21,7 @@ from easypypilot.application.ports import TaskSource
 from easypypilot.config.service import SettingsService
 from easypypilot.domain.states import ACTIVE_STATES, InvalidTransitionError
 from easypypilot.infrastructure.observability.metrics import QUEUE_DEPTH, WORKER_SLOTS_BUSY
+from easypypilot.infrastructure.retention import cleanup_artifacts, cleanup_workspaces, rotate_logs
 from easypypilot.infrastructure.storage.repositories.tasks import TaskRepository
 
 _log = structlog.get_logger(__name__)
@@ -40,7 +43,9 @@ class Orchestrator:
         channel: OutboxChannel,
         dispatcher: OutboxDispatcher,
         settings: SettingsService,
+        home: Path,
         answer_intake: AnswerIntake | None = None,
+        alerts: AlertService | None = None,
         pool: ThreadPoolExecutor | None = None,
         max_workers: int | None = None,
     ) -> None:
@@ -51,6 +56,7 @@ class Orchestrator:
         self._dispatcher = dispatcher
         self._settings = settings
         self._answer_intake = answer_intake
+        self._alerts = alerts
 
         self._max_slots = max(
             1,
@@ -63,6 +69,8 @@ class Orchestrator:
         )
         self._running: dict[Future[PipelineResult], _Running] = {}
         self._running_ids: set[str] = set()
+        self._retention_calls = 0
+        self._settings_home = home
 
     def startup(self) -> int:
         """Requeue tasks that were in flight when the service stopped."""
@@ -89,6 +97,12 @@ class Orchestrator:
             self._answer_intake.poll()
         self._dispatcher.dispatch()
         self._reap()
+        if self._alerts is not None:
+            self._alerts.check_budget()
+            self._alerts.check_outbox()
+        self._retention_calls += 1
+        if self._retention_calls % 60 == 0:
+            self._run_retention()
 
         limit = max(
             1, min(int(self._settings.get("server.max_parallel_tasks")), self._max_slots)
@@ -142,8 +156,33 @@ class Orchestrator:
                     ok=getattr(result, "ok", None),
                     message=getattr(result, "message", ""),
                 )
+                if self._alerts is not None:
+                    self._alerts.record_failure(info.external_id, result.ok)
         WORKER_SLOTS_BUSY.set(len(self._running))
 
     def _is_active_in_db(self, external_id: str) -> bool:
         task = self._tasks.get_by_yougile(external_id)
         return task is not None and task.status in ACTIVE_STATES
+
+    def _run_retention(self) -> None:
+        """Rotate logs and clean old workspaces/artifacts."""
+        max_age_ws = int(self._settings.get("retention.workspaces_max_age_days") or 7)
+        max_age_art = int(self._settings.get("retention.artifacts_max_age_days") or 30)
+        log_max_mb = int(self._settings.get("retention.log_max_size_mb") or 50)
+        log_keep = int(self._settings.get("retention.log_keep") or 10)
+
+        active_ids = {t.key for t in self._tasks.list_unfinished()}
+        active_ids |= self._running_ids
+
+        removed_ws = cleanup_workspaces(
+            self._settings_home / "workspaces", max_age_ws, active_ids
+        )
+        removed_art = cleanup_artifacts(
+            self._settings_home / "artifacts", max_age_art, active_ids
+        )
+        rotate_logs(self._settings_home / "logs", max_size_mb=log_max_mb, keep=log_keep)
+        _log.info(
+            "retention.run",
+            removed_workspaces=removed_ws,
+            removed_artifacts=removed_art,
+        )

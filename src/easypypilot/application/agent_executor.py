@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import uuid4
@@ -45,12 +46,18 @@ class AgentExecutor:
         usage: UsageMeter | None = None,
         step_runs: StepRunMeter | None = None,
         agent_runs: AgentRunMeter | None = None,
+        max_concurrent: Mapping[str, int] | None = None,
     ) -> None:
         self._router = router
         self._agents = dict(agents)
         self._usage = usage
         self._step_runs = step_runs
         self._agent_runs = agent_runs
+        self._semaphores: dict[str, threading.Semaphore] = {
+            name: threading.Semaphore(limit)
+            for name, limit in (max_concurrent or {}).items()
+            if name in self._agents
+        }
 
     def execute(
         self,
@@ -89,11 +96,14 @@ class AgentExecutor:
                     agent=name,
                     model=model,
                 )
+            semaphore = self._semaphores.get(name)
             resume = getattr(agent, "resume", None)
             if session_id and callable(resume):
-                result = resume(adjusted, session_id)
+                with semaphore or threading.Semaphore(1):
+                    result = resume(adjusted, session_id)
             else:
-                result = agent.run(adjusted)
+                with semaphore or threading.Semaphore(1):
+                    result = agent.run(adjusted)
 
             if self._usage is not None:
                 self._usage.record(
